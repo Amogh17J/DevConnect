@@ -2,9 +2,7 @@ package com.devconnect.DevConnect.dto;
 
 import java.util.List;
 
-// Section 3 (Design DTO contracts): Request DTO for partial update (PATCH) of a developer; omitted or explicit null fields stay unchanged
 public class PatchDeveloperRequest {
-    // Section 3: Partial-update fields; null means keep the existing value
     private String name;
     private String email;
     private String phoneNumber;
@@ -13,11 +11,9 @@ public class PatchDeveloperRequest {
     private String linkedInURL;
     private String gitHubURL;
 
-    // Section 3: Default constructor required for JSON deserialization
     public PatchDeveloperRequest() {
     }
 
-    // Section 3: Getters and setters for partial-update fields
     public String getName() {
         return name;
     }

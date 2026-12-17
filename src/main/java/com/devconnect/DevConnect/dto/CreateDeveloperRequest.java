@@ -2,9 +2,7 @@ package com.devconnect.DevConnect.dto;
 
 import java.util.List;
 
-// Section 3 (Design DTO contracts): Request DTO for creating a new developer; excludes server-controlled id and createdAt
 public class CreateDeveloperRequest {
-    // Section 3: Client-provided fields allowed when creating a developer
     private String name;
     private String email;
     private String phoneNumber;
@@ -13,11 +11,9 @@ public class CreateDeveloperRequest {
     private String linkedInURL;
     private String gitHubURL;
 
-    // Section 3: Default constructor required for JSON deserialization
     public CreateDeveloperRequest() {
     }
 
-    // Section 3: Getters and setters for create request fields
     public String getName() {
         return name;
     }

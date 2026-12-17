@@ -2,7 +2,6 @@ package com.devconnect.DevConnect.dto;
 
 import java.util.List;
 
-// Section 3 (Design DTO contracts): Request DTO for full update (PUT) of a project; replaces all updatable fields while projectId and createdAt stay server-controlled
 public class UpdateProjectRequest {
     private String projectTitle;
     private String description;

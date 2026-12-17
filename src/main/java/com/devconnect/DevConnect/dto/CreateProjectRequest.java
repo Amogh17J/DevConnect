@@ -2,7 +2,6 @@ package com.devconnect.DevConnect.dto;
 
 import java.util.List;
 
-// Section 3 (Design DTO contracts): Request DTO for creating a project; excludes server-controlled projectId and createdAt and represents owner/members by IDs
 public class CreateProjectRequest {
     private String projectTitle;
     private String description;

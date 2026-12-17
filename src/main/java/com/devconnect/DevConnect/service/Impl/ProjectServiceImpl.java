@@ -4,108 +4,158 @@ import com.devconnect.DevConnect.dto.CreateProjectRequest;
 import com.devconnect.DevConnect.dto.PatchProjectRequest;
 import com.devconnect.DevConnect.dto.ProjectResponse;
 import com.devconnect.DevConnect.dto.UpdateProjectRequest;
+import com.devconnect.DevConnect.model.Developer;
 import com.devconnect.DevConnect.model.Project;
+import com.devconnect.DevConnect.model.Skill;
+import com.devconnect.DevConnect.repository.DeveloperRepository;
+import com.devconnect.DevConnect.repository.ProjectRepository;
+import com.devconnect.DevConnect.repository.SkillRepository;
 import com.devconnect.DevConnect.service.ProjectService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Optional;
 
-// Section 4 (Complete service logic and mapping): Service implementation holding project storage and entity-DTO mapping
 @Service
+@Transactional
 public class ProjectServiceImpl implements ProjectService {
 
-    // Section 4: Moved project storage from controller into service layer
-    private final Map<Long, Project> projectStore = new ConcurrentHashMap<>();
-    private final AtomicLong nextId = new AtomicLong(1);
+    private final ProjectRepository projectRepository;
+    private final DeveloperRepository developerRepository;
+    private final SkillRepository skillRepository;
 
-    // Section 4: Converts CreateProjectRequest to Project entity, assigns server ID, stores it, and returns ProjectResponse
-    @Override
-    public ProjectResponse createProject(CreateProjectRequest request) {
-        Project project = new Project();
-        project.setProjectId(nextId.getAndIncrement());
-        project.setProjectTitle(request.getProjectTitle());
-        project.setDescription(request.getDescription());
-        project.setSkills(request.getSkills());
-        project.setOwnerId(request.getOwnerId());
-        project.setGithubUrl(request.getGithubUrl());
-        project.setMembers(request.getMembers());
-        projectStore.put(project.getProjectId(), project);
-        return toResponse(project);
+    public ProjectServiceImpl(
+            ProjectRepository projectRepository,
+            DeveloperRepository developerRepository,
+            SkillRepository skillRepository) {
+        this.projectRepository = projectRepository;
+        this.developerRepository = developerRepository;
+        this.skillRepository = skillRepository;
     }
 
-    // Section 4: Returns all stored projects mapped to ProjectResponse DTOs
+    @Override
+    public ProjectResponse createProject(CreateProjectRequest request) {
+        if (request.getProjectTitle() != null && !request.getProjectTitle().trim().isEmpty()) {
+            if (projectRepository.existsByProjectTitleIgnoreCase(request.getProjectTitle().trim())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Project title already exists");
+            }
+        }
+
+        Project project = new Project();
+        project.setProjectTitle(request.getProjectTitle());
+        project.setDescription(request.getDescription());
+        project.setGithubUrl(request.getGithubUrl());
+
+        if (request.getOwnerId() != null) {
+            Optional<Developer> ownerOptional = developerRepository.findById(request.getOwnerId());
+            if (ownerOptional.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Owner developer not found");
+            }
+            project.setOwner(ownerOptional.get());
+        }
+
+        List<Skill> skillList = resolveSkills(request.getSkills());
+        project.setSkills(skillList);
+
+        List<Developer> memberList = resolveMembers(request.getMembers());
+        project.setMembers(memberList);
+
+        Project savedProject = projectRepository.save(project);
+        return toResponse(savedProject);
+    }
+
     @Override
     public List<ProjectResponse> getAllProjects() {
+        List<Project> projects = projectRepository.findAll();
         List<ProjectResponse> result = new ArrayList<>();
-        for (Project project : projectStore.values()) {
+        for (int i = 0; i < projects.size(); i++) {
+            Project project = projects.get(i);
             result.add(toResponse(project));
         }
         return result;
     }
 
-    // Section 4: Looks up a project by ID and maps it to ProjectResponse (or returns null if missing)
     @Override
     public ProjectResponse getProjectById(Long id) {
-        Project project = projectStore.get(id);
-        if (project == null) {
+        Optional<Project> optionalProject = projectRepository.findById(id);
+        if (optionalProject.isEmpty()) {
             return null;
         }
-        return toResponse(project);
+        return toResponse(optionalProject.get());
     }
 
-    // Section 4: Filters projects by skill and maps matching entities to ProjectResponse DTOs
     @Override
     public List<ProjectResponse> getProjectsBySkill(String skill) {
         List<ProjectResponse> result = new ArrayList<>();
-        for (Project project : projectStore.values()) {
-            if (project.getSkills() != null && project.getSkills().contains(skill)) {
-                result.add(toResponse(project));
-            }
+        if (skill == null || skill.trim().isEmpty()) {
+            return result;
+        }
+        List<Project> projects = projectRepository.findBySkillName(skill.trim());
+        for (int i = 0; i < projects.size(); i++) {
+            Project project = projects.get(i);
+            result.add(toResponse(project));
         }
         return result;
     }
 
-    // Section 4: Finds all projects where developerId is either the ownerId or listed in members
     @Override
     public List<ProjectResponse> getProjectsByDeveloper(Long developerId) {
+        if (!developerRepository.existsById(developerId)) {
+            return null;
+        }
+        List<Project> projects = projectRepository.findByDeveloperId(developerId);
         List<ProjectResponse> result = new ArrayList<>();
-        for (Project project : projectStore.values()) {
-            boolean isOwner = developerId.equals(project.getOwnerId());
-            boolean isMember = project.getMembers() != null && project.getMembers().contains(developerId);
-            if (isOwner || isMember) {
-                result.add(toResponse(project));
-            }
+        for (int i = 0; i < projects.size(); i++) {
+            Project project = projects.get(i);
+            result.add(toResponse(project));
         }
         return result;
     }
 
-    // Section 4: Full update (PUT) replaces all updatable fields while preserving projectId and createdAt
     @Override
     public ProjectResponse updateProject(Long id, UpdateProjectRequest request) {
-        Project project = projectStore.get(id);
-        if (project == null) {
+        Optional<Project> optionalProject = projectRepository.findById(id);
+        if (optionalProject.isEmpty()) {
             return null;
         }
+
+        Project project = optionalProject.get();
         project.setProjectTitle(request.getProjectTitle());
         project.setDescription(request.getDescription());
-        project.setSkills(request.getSkills());
-        project.setOwnerId(request.getOwnerId());
         project.setGithubUrl(request.getGithubUrl());
-        project.setMembers(request.getMembers());
-        return toResponse(project);
+
+        if (request.getOwnerId() != null) {
+            Optional<Developer> ownerOptional = developerRepository.findById(request.getOwnerId());
+            if (ownerOptional.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Owner developer not found");
+            }
+            project.setOwner(ownerOptional.get());
+        } else {
+            project.setOwner(null);
+        }
+
+        List<Skill> skillList = resolveSkills(request.getSkills());
+        project.setSkills(skillList);
+
+        List<Developer> memberList = resolveMembers(request.getMembers());
+        project.setMembers(memberList);
+
+        Project savedProject = projectRepository.save(project);
+        return toResponse(savedProject);
     }
 
-    // Section 4: Partial update (PATCH) applies only non-null fields and leaves omitted/null fields unchanged
     @Override
     public ProjectResponse patchProject(Long id, PatchProjectRequest request) {
-        Project project = projectStore.get(id);
-        if (project == null) {
+        Optional<Project> optionalProject = projectRepository.findById(id);
+        if (optionalProject.isEmpty()) {
             return null;
         }
+
+        Project project = optionalProject.get();
         if (request.getProjectTitle() != null) {
             project.setProjectTitle(request.getProjectTitle());
         }
@@ -113,31 +163,126 @@ public class ProjectServiceImpl implements ProjectService {
             project.setDescription(request.getDescription());
         }
         if (request.getSkills() != null) {
-            project.setSkills(request.getSkills());
+            List<Skill> skillList = resolveSkills(request.getSkills());
+            project.setSkills(skillList);
         }
         if (request.getOwnerId() != null) {
-            project.setOwnerId(request.getOwnerId());
+            Optional<Developer> ownerOptional = developerRepository.findById(request.getOwnerId());
+            if (ownerOptional.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Owner developer not found");
+            }
+            project.setOwner(ownerOptional.get());
         }
         if (request.getGithubUrl() != null) {
             project.setGithubUrl(request.getGithubUrl());
         }
         if (request.getMembers() != null) {
-            project.setMembers(request.getMembers());
+            List<Developer> memberList = resolveMembers(request.getMembers());
+            project.setMembers(memberList);
         }
-        return toResponse(project);
+
+        Project savedProject = projectRepository.save(project);
+        return toResponse(savedProject);
     }
 
-    // Section 4: Maps a Project entity into a ProjectResponse DTO inside the service layer
+    private List<Skill> resolveSkills(List<String> skillNames) {
+        List<Skill> skillList = new ArrayList<>();
+        if (skillNames == null) {
+            return skillList;
+        }
+        for (int i = 0; i < skillNames.size(); i++) {
+            String rawName = skillNames.get(i);
+            if (rawName == null) {
+                continue;
+            }
+            String trimmedName = rawName.trim();
+            if (trimmedName.isEmpty()) {
+                continue;
+            }
+            Optional<Skill> existingSkill = skillRepository.findByNameIgnoreCase(trimmedName);
+            Skill skillEntity;
+            if (existingSkill.isPresent()) {
+                skillEntity = existingSkill.get();
+            } else {
+                Skill newSkill = new Skill();
+                newSkill.setName(trimmedName);
+                skillEntity = skillRepository.save(newSkill);
+            }
+            boolean alreadyAdded = false;
+            for (int j = 0; j < skillList.size(); j++) {
+                if (skillList.get(j).getId().equals(skillEntity.getId())) {
+                    alreadyAdded = true;
+                    break;
+                }
+            }
+            if (!alreadyAdded) {
+                skillList.add(skillEntity);
+            }
+        }
+        return skillList;
+    }
+
+    private List<Developer> resolveMembers(List<Long> memberIds) {
+        List<Developer> memberList = new ArrayList<>();
+        if (memberIds == null) {
+            return memberList;
+        }
+        for (int i = 0; i < memberIds.size(); i++) {
+            Long memberId = memberIds.get(i);
+            if (memberId == null) {
+                continue;
+            }
+            Optional<Developer> memberOptional = developerRepository.findById(memberId);
+            if (memberOptional.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Member developer not found");
+            }
+            Developer memberEntity = memberOptional.get();
+            boolean alreadyAdded = false;
+            for (int j = 0; j < memberList.size(); j++) {
+                if (memberList.get(j).getId().equals(memberEntity.getId())) {
+                    alreadyAdded = true;
+                    break;
+                }
+            }
+            if (!alreadyAdded) {
+                memberList.add(memberEntity);
+            }
+        }
+        return memberList;
+    }
+
     private ProjectResponse toResponse(Project project) {
         ProjectResponse response = new ProjectResponse();
         response.setProjectId(project.getProjectId());
         response.setProjectTitle(project.getProjectTitle());
         response.setDescription(project.getDescription());
-        response.setSkills(project.getSkills());
-        response.setOwnerId(project.getOwnerId());
         response.setGithubUrl(project.getGithubUrl());
-        response.setMembers(project.getMembers());
         response.setCreatedAt(project.getCreatedAt());
+
+        if (project.getOwner() != null) {
+            response.setOwnerId(project.getOwner().getId());
+        } else {
+            response.setOwnerId(null);
+        }
+
+        List<String> skillNames = new ArrayList<>();
+        if (project.getSkills() != null) {
+            for (int i = 0; i < project.getSkills().size(); i++) {
+                Skill skill = project.getSkills().get(i);
+                skillNames.add(skill.getName());
+            }
+        }
+        response.setSkills(skillNames);
+
+        List<Long> memberIds = new ArrayList<>();
+        if (project.getMembers() != null) {
+            for (int i = 0; i < project.getMembers().size(); i++) {
+                Developer member = project.getMembers().get(i);
+                memberIds.add(member.getId());
+            }
+        }
+        response.setMembers(memberIds);
+
         return response;
     }
 }

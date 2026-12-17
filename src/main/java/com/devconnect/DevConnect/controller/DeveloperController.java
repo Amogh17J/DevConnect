@@ -21,13 +21,11 @@ public class DeveloperController {
         this.developerService = developerService;
     }
 
-    // Section 3 & 4 (DTO contracts & service delegation): Returns list of DeveloperResponse DTOs
     @GetMapping
     public List<DeveloperResponse> getDevelopers() {
         return developerService.getAllDevelopers();
     }
 
-    // Section 3 & 4 (DTO contracts & service delegation): Returns DeveloperResponse DTO by ID (404 if not found)
     @GetMapping("/{id}")
     public ResponseEntity<DeveloperResponse> getDeveloper(@PathVariable Long id) {
         DeveloperResponse response = developerService.getDeveloperById(id);
@@ -37,7 +35,6 @@ public class DeveloperController {
         return ResponseEntity.ok(response);
     }
 
-    // Section 3 & 4 (DTO contracts & service delegation): Searches developers by skill and returns DeveloperResponse DTOs
     @GetMapping("/search")
     public List<DeveloperResponse> getDeveloperBySkill(
             @RequestParam String skill,
@@ -46,7 +43,6 @@ public class DeveloperController {
         return developerService.getDevelopersBySkill(skill);
     }
 
-    // Section 3 & 4 (DTO contracts & service delegation): Accepts CreateDeveloperRequest and returns 201 CREATED with DeveloperResponse (or 409 CONFLICT on duplicate email/phone)
     @PostMapping
     public ResponseEntity<DeveloperResponse> createDeveloper(@RequestBody CreateDeveloperRequest request) {
         DeveloperResponse newDeveloper = developerService.createDeveloper(request);
@@ -58,7 +54,6 @@ public class DeveloperController {
         return ResponseEntity.status(HttpStatus.CREATED).body(newDeveloper);
     }
 
-    // Section 3 & 4 (DTO contracts & service delegation): Full update (PUT) using UpdateDeveloperRequest
     @PutMapping("/{id}")
     public ResponseEntity<DeveloperResponse> updateDeveloper(
             @PathVariable Long id,
@@ -70,7 +65,6 @@ public class DeveloperController {
         return ResponseEntity.ok(updated);
     }
 
-    // Section 3 & 4 (DTO contracts & service delegation): Partial update (PATCH) using PatchDeveloperRequest
     @PatchMapping("/{id}")
     public ResponseEntity<DeveloperResponse> patchDeveloper(
             @PathVariable Long id,

@@ -5,64 +5,76 @@ import com.devconnect.DevConnect.dto.DeveloperResponse;
 import com.devconnect.DevConnect.dto.PatchDeveloperRequest;
 import com.devconnect.DevConnect.dto.UpdateDeveloperRequest;
 import com.devconnect.DevConnect.model.Developer;
+import com.devconnect.DevConnect.model.Skill;
+import com.devconnect.DevConnect.repository.DeveloperRepository;
+import com.devconnect.DevConnect.repository.SkillRepository;
 import com.devconnect.DevConnect.service.DeveloperService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Optional;
 
 @Service
+@Transactional
 public class DeveloperServiceImpl implements DeveloperService {
 
-    private final Map<Long, Developer> developerStore = new ConcurrentHashMap<>();
-    private final AtomicLong counter = new AtomicLong(1);
+    private final DeveloperRepository developerRepository;
+    private final SkillRepository skillRepository;
 
-    // Section 4 (Complete service logic and mapping): Converts all stored Developer entities into DeveloperResponse DTOs
+    public DeveloperServiceImpl(DeveloperRepository developerRepository, SkillRepository skillRepository) {
+        this.developerRepository = developerRepository;
+        this.skillRepository = skillRepository;
+    }
+
     @Override
     public List<DeveloperResponse> getAllDevelopers() {
+        List<Developer> developers = developerRepository.findAll();
         List<DeveloperResponse> responses = new ArrayList<>();
-        for (Developer developer : developerStore.values()) {
+        for (int i = 0; i < developers.size(); i++) {
+            Developer developer = developers.get(i);
             responses.add(toResponse(developer));
         }
         return responses;
     }
 
-    // Section 4 (Complete service logic and mapping): Looks up a developer by ID and returns null if missing instead of an empty entity
     @Override
     public DeveloperResponse getDeveloperById(Long developerId) {
-        Developer developer = developerStore.get(developerId);
-        if (developer == null) {
+        Optional<Developer> optionalDeveloper = developerRepository.findById(developerId);
+        if (optionalDeveloper.isEmpty()) {
             return null;
         }
+        Developer developer = optionalDeveloper.get();
         return toResponse(developer);
     }
 
-    // Section 4 (Complete service logic and mapping): Filters developers by skill safely and maps matches to response DTOs
     @Override
     public List<DeveloperResponse> getDevelopersBySkill(String skill) {
-        List<DeveloperResponse> developersWithSkill = new ArrayList<>();
-
-        for (Developer developer : developerStore.values()) {
-            if (developer.getSkills() != null && developer.getSkills().contains(skill)) {
-                developersWithSkill.add(toResponse(developer));
-            }
+        List<DeveloperResponse> responses = new ArrayList<>();
+        if (skill == null || skill.trim().isEmpty()) {
+            return responses;
         }
-        return developersWithSkill;
+        List<Developer> developers = developerRepository.findBySkillName(skill.trim());
+        for (int i = 0; i < developers.size(); i++) {
+            Developer developer = developers.get(i);
+            responses.add(toResponse(developer));
+        }
+        return responses;
     }
 
-    // Section 4 (Complete service logic and mapping): Maps CreateDeveloperRequest to a new Developer, applies duplicate email/phone rules, assigns server ID, and returns DeveloperResponse
     @Override
     public DeveloperResponse createDeveloper(CreateDeveloperRequest request) {
-        if ((request.getEmail() != null && getDeveloperByEmail(request.getEmail()) != null) ||
-                (request.getPhoneNumber() != null && getDeveloperByPhone(request.getPhoneNumber()) != null)) {
+        if (request.getEmail() != null && developerRepository.existsByEmail(request.getEmail())) {
+            return null;
+        }
+        if (request.getPhoneNumber() != null && developerRepository.existsByPhoneNumber(request.getPhoneNumber())) {
             return null;
         }
 
         Developer newDeveloper = new Developer();
-        newDeveloper.setId(counter.getAndIncrement());
         newDeveloper.setName(request.getName());
         newDeveloper.setEmail(request.getEmail());
         newDeveloper.setPhoneNumber(request.getPhoneNumber());
@@ -70,47 +82,73 @@ public class DeveloperServiceImpl implements DeveloperService {
         newDeveloper.setLinkedInURL(request.getLinkedInURL());
         newDeveloper.setGitHubURL(request.getGitHubURL());
 
-        if (request.getSkills() != null) {
-            newDeveloper.setSkills(new ArrayList<>(request.getSkills()));
-        } else {
-            newDeveloper.setSkills(new ArrayList<>());
-        }
+        List<Skill> skillEntities = resolveSkills(request.getSkills());
+        newDeveloper.setSkills(skillEntities);
 
-        developerStore.put(newDeveloper.getId(), newDeveloper);
-        return toResponse(newDeveloper);
+        Developer savedDeveloper = developerRepository.save(newDeveloper);
+        return toResponse(savedDeveloper);
     }
 
-    // Section 4 (Complete service logic and mapping): Full update (PUT) replaces all updatable fields while preserving existing id and createdAt
     @Override
     public DeveloperResponse updateDeveloper(Long developerId, UpdateDeveloperRequest request) {
-        Developer existing = developerStore.get(developerId);
-        if (existing == null) {
+        Optional<Developer> optionalDeveloper = developerRepository.findById(developerId);
+        if (optionalDeveloper.isEmpty()) {
             return null;
         }
 
+        if (request.getEmail() != null) {
+            Optional<Developer> developerWithEmail = developerRepository.findByEmail(request.getEmail());
+            if (developerWithEmail.isPresent() && !developerWithEmail.get().getId().equals(developerId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+            }
+        }
+        if (request.getPhoneNumber() != null) {
+            Optional<Developer> developerWithPhone = developerRepository.findByPhoneNumber(request.getPhoneNumber());
+            if (developerWithPhone.isPresent() && !developerWithPhone.get().getId().equals(developerId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number already exists");
+            }
+        }
+
+        Developer existing = optionalDeveloper.get();
         existing.setName(request.getName());
         existing.setEmail(request.getEmail());
         existing.setPhoneNumber(request.getPhoneNumber());
         existing.setBio(request.getBio());
         existing.setLinkedInURL(request.getLinkedInURL());
         existing.setGitHubURL(request.getGitHubURL());
+
         if (request.getSkills() != null) {
-            existing.setSkills(new ArrayList<>(request.getSkills()));
+            List<Skill> skillEntities = resolveSkills(request.getSkills());
+            existing.setSkills(skillEntities);
         } else {
-            existing.setSkills(null);
+            existing.setSkills(new ArrayList<>());
         }
 
-        return toResponse(existing);
+        Developer savedDeveloper = developerRepository.save(existing);
+        return toResponse(savedDeveloper);
     }
 
-    // Section 4 (Complete service logic and mapping): Partial update (PATCH) updates only non-null fields and leaves omitted/null fields unchanged
     @Override
     public DeveloperResponse patchDeveloper(Long developerId, PatchDeveloperRequest request) {
-        Developer existing = developerStore.get(developerId);
-        if (existing == null) {
+        Optional<Developer> optionalDeveloper = developerRepository.findById(developerId);
+        if (optionalDeveloper.isEmpty()) {
             return null;
         }
 
+        if (request.getEmail() != null) {
+            Optional<Developer> developerWithEmail = developerRepository.findByEmail(request.getEmail());
+            if (developerWithEmail.isPresent() && !developerWithEmail.get().getId().equals(developerId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+            }
+        }
+        if (request.getPhoneNumber() != null) {
+            Optional<Developer> developerWithPhone = developerRepository.findByPhoneNumber(request.getPhoneNumber());
+            if (developerWithPhone.isPresent() && !developerWithPhone.get().getId().equals(developerId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number already exists");
+            }
+        }
+
+        Developer existing = optionalDeveloper.get();
         if (request.getName() != null) {
             existing.setName(request.getName());
         }
@@ -124,7 +162,8 @@ public class DeveloperServiceImpl implements DeveloperService {
             existing.setBio(request.getBio());
         }
         if (request.getSkills() != null) {
-            existing.setSkills(new ArrayList<>(request.getSkills()));
+            List<Skill> skillEntities = resolveSkills(request.getSkills());
+            existing.setSkills(skillEntities);
         }
         if (request.getLinkedInURL() != null) {
             existing.setLinkedInURL(request.getLinkedInURL());
@@ -133,38 +172,71 @@ public class DeveloperServiceImpl implements DeveloperService {
             existing.setGitHubURL(request.getGitHubURL());
         }
 
-        return toResponse(existing);
+        Developer savedDeveloper = developerRepository.save(existing);
+        return toResponse(savedDeveloper);
     }
 
-    // Section 4 (Complete service logic and mapping): Implements email lookup instead of returning null placeholder
     @Override
     public DeveloperResponse getDeveloperByEmail(String email) {
         if (email == null) {
             return null;
         }
-        for (Developer developer : developerStore.values()) {
-            if (email.equals(developer.getEmail())) {
-                return toResponse(developer);
-            }
+        Optional<Developer> optionalDeveloper = developerRepository.findByEmail(email);
+        if (optionalDeveloper.isEmpty()) {
+            return null;
         }
-        return null;
+        return toResponse(optionalDeveloper.get());
     }
 
-    // Section 4 (Complete service logic and mapping): Implements phone lookup instead of returning null placeholder
     @Override
     public DeveloperResponse getDeveloperByPhone(String phoneNo) {
         if (phoneNo == null) {
             return null;
         }
-        for (Developer developer : developerStore.values()) {
-            if (phoneNo.equals(developer.getPhoneNumber())) {
-                return toResponse(developer);
-            }
+        Optional<Developer> optionalDeveloper = developerRepository.findByPhoneNumber(phoneNo);
+        if (optionalDeveloper.isEmpty()) {
+            return null;
         }
-        return null;
+        return toResponse(optionalDeveloper.get());
     }
 
-    // Section 4 (Complete service logic and mapping): Maps a Developer entity to a DeveloperResponse DTO inside the service layer
+    private List<Skill> resolveSkills(List<String> skillNames) {
+        List<Skill> skillList = new ArrayList<>();
+        if (skillNames == null) {
+            return skillList;
+        }
+        for (int i = 0; i < skillNames.size(); i++) {
+            String rawName = skillNames.get(i);
+            if (rawName == null) {
+                continue;
+            }
+            String trimmedName = rawName.trim();
+            if (trimmedName.isEmpty()) {
+                continue;
+            }
+            Optional<Skill> existingSkill = skillRepository.findByNameIgnoreCase(trimmedName);
+            Skill skillEntity;
+            if (existingSkill.isPresent()) {
+                skillEntity = existingSkill.get();
+            } else {
+                Skill newSkill = new Skill();
+                newSkill.setName(trimmedName);
+                skillEntity = skillRepository.save(newSkill);
+            }
+            boolean alreadyAdded = false;
+            for (int j = 0; j < skillList.size(); j++) {
+                if (skillList.get(j).getId().equals(skillEntity.getId())) {
+                    alreadyAdded = true;
+                    break;
+                }
+            }
+            if (!alreadyAdded) {
+                skillList.add(skillEntity);
+            }
+        }
+        return skillList;
+    }
+
     private DeveloperResponse toResponse(Developer developer) {
         DeveloperResponse response = new DeveloperResponse();
         response.setId(developer.getId());
@@ -172,10 +244,19 @@ public class DeveloperServiceImpl implements DeveloperService {
         response.setEmail(developer.getEmail());
         response.setPhoneNumber(developer.getPhoneNumber());
         response.setBio(developer.getBio());
-        response.setSkills(developer.getSkills());
         response.setLinkedInURL(developer.getLinkedInURL());
         response.setGitHubURL(developer.getGitHubURL());
         response.setCreatedAt(developer.getCreatedAt());
+
+        List<String> skillNames = new ArrayList<>();
+        if (developer.getSkills() != null) {
+            for (int i = 0; i < developer.getSkills().size(); i++) {
+                Skill skill = developer.getSkills().get(i);
+                skillNames.add(skill.getName());
+            }
+        }
+        response.setSkills(skillNames);
+
         return response;
     }
 }

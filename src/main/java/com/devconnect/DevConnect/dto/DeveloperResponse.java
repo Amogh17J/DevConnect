@@ -3,9 +3,7 @@ package com.devconnect.DevConnect.dto;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Section 3 (Design DTO contracts): Response DTO returned by developer endpoints, including server-controlled id and createdAt
 public class DeveloperResponse {
-    // Section 3: Output fields exposed to API clients without nested entity graphs
     private Long id;
     private String name;
     private String email;
@@ -16,11 +14,9 @@ public class DeveloperResponse {
     private String gitHubURL;
     private LocalDateTime createdAt;
 
-    // Section 3: Default constructor
     public DeveloperResponse() {
     }
 
-    // Section 3: Getters and setters for response fields
     public Long getId() {
         return id;
     }

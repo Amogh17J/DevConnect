@@ -1,23 +1,56 @@
 package com.devconnect.DevConnect.model;
 
+import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+@Entity
+@Table(name = "projects")
 public class Project {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long projectId;
+
     private String projectTitle;
+
     private String description;
-    private List<String> skills;
-    private Long ownerId;
+
+    @ManyToMany
+    @JoinTable(
+            name = "project_skills",
+            joinColumns = @JoinColumn(name = "project_id"),
+            inverseJoinColumns = @JoinColumn(name = "skill_id")
+    )
+    private List<Skill> skills = new ArrayList<>();
+
+    @ManyToOne
+    @JoinColumn(name = "owner_id")
+    private Developer owner;
+
     private String githubUrl;
-    private List<Long> members;
+
+    @ManyToMany
+    @JoinTable(
+            name = "project_members",
+            joinColumns = @JoinColumn(name = "project_id"),
+            inverseJoinColumns = @JoinColumn(name = "developer_id")
+    )
+    private List<Developer> members = new ArrayList<>();
+
+    @Column(updatable = false)
     private LocalDateTime createdAt;
 
     public Project() {
-        this.createdAt = LocalDateTime.now();
-        this.skills = new ArrayList<>();
-        this.members = new ArrayList<>();
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now();
+        }
     }
 
     public Long getProjectId() {
@@ -44,20 +77,20 @@ public class Project {
         this.description = description;
     }
 
-    public List<String> getSkills() {
+    public List<Skill> getSkills() {
         return skills;
     }
 
-    public void setSkills(List<String> skills) {
+    public void setSkills(List<Skill> skills) {
         this.skills = skills;
     }
 
-    public Long getOwnerId() {
-        return ownerId;
+    public Developer getOwner() {
+        return owner;
     }
 
-    public void setOwnerId(Long ownerId) {
-        this.ownerId = ownerId;
+    public void setOwner(Developer owner) {
+        this.owner = owner;
     }
 
     public String getGithubUrl() {
@@ -68,11 +101,11 @@ public class Project {
         this.githubUrl = githubUrl;
     }
 
-    public List<Long> getMembers() {
+    public List<Developer> getMembers() {
         return members;
     }
 
-    public void setMembers(List<Long> members) {
+    public void setMembers(List<Developer> members) {
         this.members = members;
     }
 
