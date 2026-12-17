@@ -3,6 +3,7 @@ package com.devconnect.DevConnect.dto;
 import java.time.LocalDateTime;
 import java.util.List;
 
+// Section 3 (Design DTO contracts): Response DTO for project endpoints; includes server-controlled fields and represents related records by IDs
 public class ProjectResponse {
     private Long projectId;
     private String projectTitle;

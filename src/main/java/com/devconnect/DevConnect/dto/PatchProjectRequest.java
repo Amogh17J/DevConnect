@@ -2,6 +2,7 @@ package com.devconnect.DevConnect.dto;
 
 import java.util.List;
 
+// Section 3 (Design DTO contracts): Request DTO for partial update (PATCH) of a project; omitted or explicit null fields stay unchanged
 public class PatchProjectRequest {
     private String projectTitle;
     private String description;

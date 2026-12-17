@@ -64,9 +64,37 @@ public class Developer {
     public List<String> getSkills() {
         return skills;
     }
-//    public void setSkills(List<String> skills) {
-//        this.skills = skills;
-//    }
+    // Section 4 (Service logic & mapping): Added setter so service can map skills list from DTOs
+    public void setSkills(List<String> skills) {
+        this.skills = skills;
+    }
+
+    // Section 4 (Service logic & mapping): Added getter/setter for linkedInURL so service can map it from/to DTOs
+    public String getLinkedInURL() {
+        return linkedInURL;
+    }
+
+    public void setLinkedInURL(String linkedInURL) {
+        this.linkedInURL = linkedInURL;
+    }
+
+    // Section 4 (Service logic & mapping): Added getter/setter for gitHubURL so service can map it from/to DTOs
+    public String getGitHubURL() {
+        return gitHubURL;
+    }
+
+    public void setGitHubURL(String gitHubURL) {
+        this.gitHubURL = gitHubURL;
+    }
+
+    // Section 4 (Service logic & mapping): Added getter/setter for createdAt so service can map server-controlled timestamp to response DTO
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
 
     public void addSkills(List<String> skills) {
         if(this.skills == null) {

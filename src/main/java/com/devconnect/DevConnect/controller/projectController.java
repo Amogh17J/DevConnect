@@ -4,175 +4,81 @@ import com.devconnect.DevConnect.dto.CreateProjectRequest;
 import com.devconnect.DevConnect.dto.PatchProjectRequest;
 import com.devconnect.DevConnect.dto.ProjectResponse;
 import com.devconnect.DevConnect.dto.UpdateProjectRequest;
-import com.devconnect.DevConnect.model.Project;
+import com.devconnect.DevConnect.service.ProjectService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/projects")
 public class projectController {
 
-    private List<Project> projects = new ArrayList<>();
-    private Long nextId = 1L;
+    // Section 4 (Complete service logic and mapping): Injects ProjectService so controller holds no persistence or mapping logic
+    private final ProjectService projectService;
 
-    @PostMapping
-    public ProjectResponse create(@RequestBody CreateProjectRequest request) {
-        Project project = new Project();
-        project.setProjectId(nextId);
-        nextId++;
-        project.setProjectTitle(request.getProjectTitle());
-        project.setDescription(request.getDescription());
-        project.setSkills(request.getSkills());
-        project.setOwnerId(request.getOwnerId());
-        project.setGithubUrl(request.getGithubUrl());
-        project.setMembers(request.getMembers());
-        projects.add(project);
-        return toResponse(project);
+    // Section 4: Constructor injection for ProjectService
+    public projectController(ProjectService projectService) {
+        this.projectService = projectService;
     }
 
+    // Section 3 & 4: Creates a project from CreateProjectRequest and returns 201 CREATED with ProjectResponse
+    @PostMapping
+    public ResponseEntity<ProjectResponse> create(@RequestBody CreateProjectRequest request) {
+        ProjectResponse created = projectService.createProject(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    // Section 4: Lists all projects via ProjectService
+    @GetMapping
+    public List<ProjectResponse> getAllProjects() {
+        return projectService.getAllProjects();
+    }
+
+    // Section 4: Searches projects by skill via ProjectService
     @GetMapping("/search")
     public List<ProjectResponse> getProjectBySkills(@RequestParam String skill) {
-        List<ProjectResponse> result = new ArrayList<>();
-
-        for (Project project : projects) {
-            if (project.getSkills() != null && project.getSkills().contains(skill)) {
-                result.add(toResponse(project));
-            }
-        }
-
-        return result;
+        return projectService.getProjectsBySkill(skill);
     }
 
+    // Section 4: Retrieves projects for a given developer (owner or member) via ProjectService
+    @GetMapping("/developer/{developerId}")
+    public List<ProjectResponse> getProjectsByDeveloper(@PathVariable Long developerId) {
+        return projectService.getProjectsByDeveloper(developerId);
+    }
+
+    // Section 4: Retrieves a project by ID via ProjectService (returns 404 if not found)
     @GetMapping("/{id}")
-    public ProjectResponse getProjectById(@PathVariable Long id) {
-        for (Project project : projects) {
-            if (project.getProjectId().equals(id)) {
-                return toResponse(project);
-            }
+    public ResponseEntity<ProjectResponse> getProjectById(@PathVariable Long id) {
+        ProjectResponse response = projectService.getProjectById(id);
+        if (response == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-
-        return null;
+        return ResponseEntity.ok(response);
     }
 
+    // Section 3 & 4: Full update (PUT) delegated to ProjectService
     @PutMapping("/{id}")
-    public ProjectResponse updateProject(@PathVariable Long id, @RequestBody UpdateProjectRequest request) {
-        for (Project project : projects) {
-            if (project.getProjectId().equals(id)) {
-                project.setProjectTitle(request.getProjectTitle());
-                project.setDescription(request.getDescription());
-                project.setSkills(request.getSkills());
-                project.setOwnerId(request.getOwnerId());
-                project.setGithubUrl(request.getGithubUrl());
-                project.setMembers(request.getMembers());
-                return toResponse(project);
-            }
+    public ResponseEntity<ProjectResponse> updateProject(
+            @PathVariable Long id,
+            @RequestBody UpdateProjectRequest request) {
+        ProjectResponse updated = projectService.updateProject(id, request);
+        if (updated == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-
-        return null;
+        return ResponseEntity.ok(updated);
     }
 
+    // Section 3 & 4: Partial update (PATCH) delegated to ProjectService
     @PatchMapping("/{id}")
-    public ProjectResponse patchProject(@PathVariable Long id, @RequestBody PatchProjectRequest request) {
-        for (Project project : projects) {
-            if (project.getProjectId().equals(id)) {
-                if (request.getProjectTitle() != null) {
-                    project.setProjectTitle(request.getProjectTitle());
-                }
-                if (request.getDescription() != null) {
-                    project.setDescription(request.getDescription());
-                }
-                if (request.getSkills() != null) {
-                    project.setSkills(request.getSkills());
-                }
-                if (request.getOwnerId() != null) {
-                    project.setOwnerId(request.getOwnerId());
-                }
-                if (request.getGithubUrl() != null) {
-                    project.setGithubUrl(request.getGithubUrl());
-                }
-                if (request.getMembers() != null) {
-                    project.setMembers(request.getMembers());
-                }
-                return toResponse(project);
-            }
+    public ResponseEntity<ProjectResponse> patchProject(
+            @PathVariable Long id,
+            @RequestBody PatchProjectRequest request) {
+        ProjectResponse updated = projectService.patchProject(id, request);
+        if (updated == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-
-        return null;
-    }
-
-    private ProjectResponse toResponse(Project project) {
-        ProjectResponse response = new ProjectResponse();
-        response.setProjectId(project.getProjectId());
-        response.setProjectTitle(project.getProjectTitle());
-        response.setDescription(project.getDescription());
-        response.setSkills(project.getSkills());
-        response.setOwnerId(project.getOwnerId());
-        response.setGithubUrl(project.getGithubUrl());
-        response.setMembers(project.getMembers());
-        response.setCreatedAt(project.getCreatedAt());
-        return response;
-    }
-}
-
-
-    @PutMapping("/{id}")
-    public ProjectResponse updateProject(@PathVariable Long id, @RequestBody UpdateProjectRequest request) {
-        for (Project project : projects) {
-            if (project.getProjectId().equals(id)) {
-                project.setProjectTitle(request.getProjectTitle());
-                project.setDescription(request.getDescription());
-                project.setSkills(request.getSkills());
-                project.setOwnerId(request.getOwnerId());
-                project.setGithubUrl(request.getGithubUrl());
-                project.setMembers(request.getMembers());
-                return toResponse(project);
-            }
-        }
-
-        return null;
-    }
-
-    @PatchMapping("/{id}")
-    public ProjectResponse patchProject(@PathVariable Long id, @RequestBody PatchProjectRequest request) {
-        for (Project project : projects) {
-            if (project.getProjectId().equals(id)) {
-                if (request.getProjectTitle() != null) {
-                    project.setProjectTitle(request.getProjectTitle());
-                }
-                if (request.getDescription() != null) {
-                    project.setDescription(request.getDescription());
-                }
-                if (request.getSkills() != null) {
-                    project.setSkills(request.getSkills());
-                }
-                if (request.getOwnerId() != null) {
-                    project.setOwnerId(request.getOwnerId());
-                }
-                if (request.getGithubUrl() != null) {
-                    project.setGithubUrl(request.getGithubUrl());
-                }
-                if (request.getMembers() != null) {
-                    project.setMembers(request.getMembers());
-                }
-                return toResponse(project);
-            }
-        }
-
-        return null;
-    }
-
-    private ProjectResponse toResponse(Project project) {
-        ProjectResponse response = new ProjectResponse();
-        response.setProjectId(project.getProjectId());
-        response.setProjectTitle(project.getProjectTitle());
-        response.setDescription(project.getDescription());
-        response.setSkills(project.getSkills());
-        response.setOwnerId(project.getOwnerId());
-        response.setGithubUrl(project.getGithubUrl());
-        response.setMembers(project.getMembers());
-        response.setCreatedAt(project.getCreatedAt());
-        return response;
+        return ResponseEntity.ok(updated);
     }
 }
